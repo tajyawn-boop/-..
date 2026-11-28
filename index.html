@@ -425,7 +425,7 @@ V.report = () => {
     <span style="font-size:26px;font-weight:800">−20,000원 <span style="font-size:14px;font-weight:500;color:var(--muted)">/ 1인</span></span>
     <span style="font-size:12.5px;color:var(--muted)">회의에서 결정</span>
   </div>
-  <button class="btn ${S.shared?'gray':''}" onclick="shareSummary()">${S.shared?'요약을 복사했어요 · 단톡방에 붙여넣기':'단톡방에 요약 공유하기'}</button>
+  ${isAdmin() ? `<button class="btn ${S.shared?'gray':''}" onclick="shareSummary()">${S.shared?'요약을 복사했어요 · 단톡방에 붙여넣기':'단톡방에 요약 공유하기'}</button>` : ''}
 </div>`;
 };
 function shareSummary(){
