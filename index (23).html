@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리집 통장 도우미</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#3552C4;--blue-d:#24398C;--tint:#E6EBFA;--bg:#F5F3EE;--ink:#1E1E1C;--muted:#6B6A65;--line:#EEEBE4;--edge:#D8D4CA;
+--ok-bg:#E3F1E8;--ok:#1F6B43;--chk-bg:#FDF0D5;--chk:#7A4F00;--no-bg:#FBE3E0;--no:#A1302A}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);font-family:'Noto Sans KR',sans-serif;color:var(--ink)}
+button,input{font-family:inherit}
+a{color:var(--blue)}
+.phone{width:100%;height:100vh;height:100dvh;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;position:relative}
+#screen{overflow:auto}
+.nav button{font-size:13.5px}
+.head{padding:28px clamp(22px,4vw,56px) 12px;display:flex;flex-direction:column;gap:4px}
+.who{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--blue)}
+h1{margin:0;font-size:23px;font-weight:800}
+.body{flex:none;padding:4px clamp(22px,4vw,56px) 28px;display:flex;flex-direction:column;gap:12px}
+.card{background:#fff;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.lbl{font-size:13px;font-weight:700;color:var(--muted)}
+.btn{min-height:50px;border:0;border-radius:14px;background:var(--blue);color:#fff;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;padding:0 14px}
+.btn.line{background:#fff;color:var(--blue);border:1.5px solid var(--blue)}
+.btn.gray{background:#EEEBE4;color:#4A4945;cursor:default}
+.btn.sm{min-height:44px;font-size:14px;border-radius:12px}
+.chip{height:40px;padding:0 14px;border:1.5px solid var(--edge);border-radius:999px;background:#fff;color:#4A4945;font-size:13.5px;font-weight:500;cursor:pointer}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.badge{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.b-ok{background:var(--ok-bg);color:var(--ok)}.b-chk{background:var(--chk-bg);color:var(--chk)}.b-no{background:var(--no-bg);color:var(--no)}
+.field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700}
+.field input{height:48px;border:1.5px solid var(--edge);border-radius:12px;padding:0 14px;font-size:15px;background:#fff}
+.av{border-radius:50%;background:var(--tint);color:var(--blue-d);font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.row{display:flex;align-items:center;gap:10px}
+.sp{flex:1;min-width:0}
+.nav{height:68px;background:#fff;border-top:1px solid #E6E2D9;display:grid;grid-template-columns:repeat(5,1fr);flex-shrink:0}
+.nav button{border:0;background:#fff;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer}
+.nav button.on{color:var(--blue);font-weight:800;box-shadow:inset 0 3px 0 var(--blue)}
+.pill{min-height:28px;padding:0 10px;border:0;border-radius:999px;background:var(--tint);color:var(--blue-d);font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.back{align-self:flex-start;min-height:44px;border:0;background:none;color:var(--blue);font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:4px;padding:0}
+.bar{height:9px;background:#F0EDE6;border-radius:5px;overflow:hidden}.bar.thin{height:5px}
+.bar>div{height:100%;border-radius:5px}
+.toast{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:13px;padding:10px 16px;border-radius:12px;white-space:nowrap;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.drop{width:100%;min-height:132px;border:2px dashed #9DAEE6;border-radius:16px;background:#F3F5FD;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:16px;text-align:center}
+.drop.over{background:#E6EBFA}
+.item input{height:36px;border:1px solid #E6E2D9;border-radius:8px;padding:0 8px;font-size:14px}
+.del{width:44px;height:44px;border:0;border-radius:10px;background:var(--no-bg);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+table{border-collapse:collapse;width:100%}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div id="screen" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+  <nav class="nav" id="nav"></nav>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1CDSml7QNhsq-6HYW0n8HA-WLkH7L-MEiM0Pd34DZwdU/edit';
+const won = n => n.toLocaleString('ko-KR');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICON = {
+  house:'<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>',
+  lock:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3552C4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  cam:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  trash:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1302A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg>',
+  file:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3552C4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/></svg>',
+  sheet:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 9v12"/></svg>',
+  help:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7"/><path d="M12 17h.01"/></svg>',
+  back:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+  check:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1F6B43" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>'
+};
+
+/* ---------- state ---------- */
+const S = {
+  screen:'login', role:'admin',
+  people:[{id:1,name:'안예은',phone:'010-****-1234',role:'관리자'},{id:2,name:'조강은',phone:'010-****-5678',role:'인원'}], nextId:3,
+  form:{open:false,name:'',phone:''},
+  cat:'생활용품', photo:null,
+  items:[{id:1,name:'쌀 10kg',price:32900},{id:2,name:'주방 세제',price:6500},{id:3,name:'두루마리 휴지 30롤',price:15900},{id:4,name:'샴푸 (개인)',price:8900},{id:5,name:'키친타월',price:5400}],
+  removed:[],
+  done:{},
+  filter:'전체',
+  shared:false,
+  pick:2, handed:false
+};
+const TX = [
+  {id:'a',date:'11.21',who:'조강은',title:'이마트 장보기 (환급)',amount:'-60,700',kind:'ok',note:'개인 카드 결제 · 셰어하우스 지출 60,700원 = 환급 금액'},
+  {id:'b',date:'11.18',who:'안예은',title:'전기세 (자동이체)',amount:'-18,600',kind:'ok',note:'고지서 금액과 통장 출금이 같아요'},
+  {id:'e',date:'11.05',who:'조강은',title:'11월 월세 입금',amount:'+350,000',kind:'ok',note:'정해진 월세 금액과 같아요'},
+  {id:'c',date:'11.15',who:'조강은',title:'쿠팡 생활용품',amount:'-23,400',kind:'check',note:'영수증 21,400원 · 통장 23,400원 (2,000원 차이)'},
+  {id:'d',date:'11.12',who:'안예은',title:'다이소',amount:'-12,000',kind:'none',note:'이 거래의 영수증이 아직 없어요'}
+];
+const LEDGER = [
+  {d:'22',t:'치킨 다릿살',c:'서빙비',w:'조강은',a:-10000},
+  {d:'19',t:'고기, 야쿠르트',c:'서빙비',w:'안예은',a:-10350},
+  {d:'14',t:'고기, 야쿠르트',c:'서빙비',w:'안예은',a:-10000},
+  {d:'13',t:'배추, 칼국수, 버섯 + 양파',c:'서빙비',w:'조강은',a:-13038},
+  {d:'05',t:'고기',c:'서빙비',w:'안예은',a:-10000},
+  {d:'25',t:'수도세',c:'공과금',w:'자동이체',a:-6200},
+  {d:'21',t:'이마트 장보기',c:'생활용품',w:'조강은',a:-60700},
+  {d:'18',t:'전기세',c:'공과금',w:'자동이체',a:-18600},
+  {d:'15',t:'쿠팡 생활용품',c:'생활용품',w:'조강은',a:-23400},
+  {d:'12',t:'다이소',c:'생활용품',w:'안예은',a:-12000},
+  {d:'10',t:'가스비',c:'공과금',w:'자동이체',a:-12400},
+  {d:'05',t:'11월 월세 입금',c:'월세',w:'조강은',a:350000},
+  {d:'05',t:'인터넷 요금',c:'공과금',w:'자동이체',a:-11000},
+  {d:'03',t:'11월 월세 입금',c:'월세',w:'안예은',a:350000},
+  {d:'01',t:'월세 (집주인)',c:'월세',w:'자동이체',a:-600000}
+];
+const SERVING = [
+  {name:'조강은',items:[['배추, 칼국수, 버섯 + 양파(장막비)','11.13',13038],['치킨 다릿살','11.22',10000]]},
+  {name:'안예은',items:[['고기','11.05',10000],['고기, 야쿠르트','11.14',10000],['고기, 야쿠르트','11.19',10350]]}
+];
+const CARRY = 826600;
+
+/* ---------- helpers ---------- */
+function go(s){ S.screen = s; render(); document.getElementById('screen').scrollTo(0,0); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
+function head(title, admin){
+  const who = admin ? `<div class="who">관리자 · 안예은 <button class="pill" onclick="go('guide')">${ICON.help}관리자 가이드</button></div>`
+                    : `<div class="who">인원 · 조강은</div>`;
+  return `<div class="head">${who}<h1>${title}</h1></div>`;
+}
+function mask(p){ const d=(p||'').replace(/\D/g,''); return d.length<8 ? (p||'연락처 없음') : d.slice(0,3)+'-****-'+d.slice(-4); }
+
+/* ---------- screens ---------- */
+const V = {};
+
+V.login = () => `
+<div class="body" style="padding:64px 28px 32px;gap:26px;width:100%;max-width:480px;margin:0 auto">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
+    <div style="width:72px;height:72px;border-radius:22px;background:var(--blue);display:flex;align-items:center;justify-content:center">${ICON.house}</div>
+    <h1 style="font-size:24px">우리집 통장 도우미</h1>
+    <p style="margin:0;font-size:14px;color:var(--muted);line-height:1.5">교회 셰어하우스 공동 통장<br>관리·기록 도우미</p>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <span class="lbl">로그인 유형</span>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#E8E5DD;padding:5px;border-radius:14px">
+      ${['member','admin'].map(r=>`<button onclick="S.role='${r}';render()" style="height:44px;border:0;border-radius:10px;cursor:pointer;font-size:14px;${S.role===r?'background:#fff;font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.08)':'background:transparent;color:var(--muted)'}">${r==='admin'?'관리자':'인원'}</button>`).join('')}
+    </div>
+    <p style="margin:0;font-size:12.5px;color:var(--muted)">${S.role==='admin'?'관리자: 영수증 승인, 기록 수정, 전체 관리 현황 보기':'인원: 영수증 올리기, 보고서 보기'}</p>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:14px">
+    <label class="field">아이디<input type="text" value="${S.role==='admin'?'yaeeun':'kangeun'}"></label>
+    <label class="field">비밀번호<input type="password" value="password"></label>
+  </div>
+  <button class="btn" onclick="go('${S.role==='admin'?'match':'receipt'}')">로그인</button>
+  <div class="card" style="flex-direction:row;align-items:flex-start;margin-top:auto">${ICON.lock}<p style="margin:0;font-size:12.5px;color:#4A4945;line-height:1.55">비밀번호는 암호화해서 저장해요. 계좌 비밀번호나 인증서는 저장하지 않아요.</p></div>
+</div>`;
+
+V.members = () => {
+  const f = S.form;
+  return head('인원·관리자 정보', true) + `
+<div class="body">
+  <div class="row"><span class="sp" style="font-size:14px;font-weight:700">지금 사는 인원 ${S.people.length}명</span>
+    <button class="btn sm" onclick="S.form.open=true;render()">+ 인원 추가</button></div>
+  ${f.open ? `
+  <div class="card" style="border:2px solid var(--blue);gap:12px">
+    <span style="font-size:15px;font-weight:800">새 인원 정보</span>
+    <label class="field">이름<input id="fName" type="text" placeholder="예: 서연" value="${esc(f.name)}" oninput="S.form.name=this.value"></label>
+    <label class="field">전화번호 (알림 받을 번호)<input id="fPhone" type="tel" placeholder="010-0000-0000" value="${esc(f.phone)}" oninput="S.form.phone=this.value"></label>
+    <span style="font-size:12px;color:var(--muted);line-height:1.5">전화번호는 영수증 요청 알림을 보낼 때만 쓰고, 목록에서는 가운데 숫자를 가려서 보여 줘요.</span>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <button class="btn sm line" style="border-color:var(--edge);color:#4A4945" onclick="S.form={open:false,name:'',phone:''};render()">취소</button>
+      <button class="btn sm" onclick="addPerson()">저장</button>
+    </div>
+  </div>` : ''}
+  ${S.people.map(p=>`
+  <div class="card" style="gap:12px">
+    <div class="row">
+      <div class="av" style="width:44px;height:44px;font-size:17px">${esc(p.name[0])}</div>
+      <div class="sp" style="display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:700">${esc(p.name)}</span><span style="font-size:12.5px;color:var(--muted)">${esc(p.phone)}</span></div>
+      <span class="badge" style="${p.role==='관리자'?'background:var(--blue);color:#fff':'background:#EEEBE4;color:#4A4945'}">${p.role}</span>
+    </div>
+    ${p.role!=='관리자'?`<div style="display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:10px"><button onclick="removePerson(${p.id})" style="height:36px;padding:0 12px;border:1.5px solid #E5C9C5;border-radius:10px;background:#fff;color:var(--no);font-size:13px;font-weight:700;cursor:pointer">나간 인원 삭제</button></div>`:''}
+  </div>`).join('')}
+  <div class="card"><span style="font-size:14px;font-weight:700">저장하는 정보</span><p style="margin:0;font-size:13px;color:#4A4945;line-height:1.6">이름, 알림 받을 연락처, 역할만 저장해요. 비밀번호는 암호화되어 관리자도 볼 수 없어요.</p></div>
+  <button class="btn line" onclick="go('handover')">관리자 인수인계하기</button>
+</div>`;
+};
+function addPerson(){
+  const f=S.form; if(!f.name.trim()){ toast('이름을 입력해 주세요'); return; }
+  S.people.push({id:S.nextId++,name:f.name.trim(),phone:mask(f.phone),role:'인원'});
+  S.form={open:false,name:'',phone:''}; render(); toast('인원을 추가했어요');
+}
+function removePerson(id){ S.people=S.people.filter(p=>p.id!==id); if(S.pick===id) S.pick=null; render(); toast('나간 인원을 삭제했어요'); }
+
+V.receipt = () => {
+  const left = S.items.filter(i=>!S.removed.includes(i.id));
+  const total = left.reduce((s,i)=>s+(Number(i.price)||0),0);
+  return head('영수증 올리기', false) + `
+<div class="body">
+  <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">1. 분류 선택</span>
+    <div class="chips">${['서빙비','생활용품'].map(c=>`<button class="chip ${S.cat===c?'on':''}" onclick="S.cat='${c}';render()">${c}</button>`).join('')}</div></div>
+  <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">2. 영수증 사진</span>
+    <label class="drop" id="drop">
+      <input type="file" accept="image/*" capture="environment" style="display:none" onchange="pickPhoto(this.files[0])">
+      <span style="width:52px;height:52px;border-radius:50%;background:var(--blue);display:flex;align-items:center;justify-content:center">${ICON.cam}</span>
+      <span style="font-size:15px;font-weight:700;color:var(--blue-d)">눌러서 사진 찍기</span>
+      <span style="font-size:12.5px;color:#4A4945">또는 영수증 사진을 여기로 끌어다 놓기</span>
+    </label>
+    <div class="card" style="flex-direction:row;align-items:center;padding:12px;gap:12px">
+      ${S.photo?`<img src="${S.photo.url}" alt="올린 영수증" style="width:58px;height:72px;object-fit:cover;border-radius:8px">`
+      :`<div style="width:58px;height:72px;border-radius:8px;background:#F0EDE6;border:1px dashed #C9C4B8;display:flex;flex-direction:column;gap:5px;padding:10px 9px"><div style="height:3px;background:#C9C4B8"></div><div style="height:3px;width:70%;background:#C9C4B8"></div><div style="height:3px;background:#C9C4B8"></div><div style="height:3px;width:55%;background:#C9C4B8"></div></div>`}
+      <div class="sp" style="display:flex;flex-direction:column;gap:3px">
+        <span style="font-size:15px;font-weight:700">${S.photo?esc(S.photo.store):'이마트 수지점'}</span>
+        <span style="font-size:12.5px;color:var(--muted)">${S.photo?esc(S.photo.date):'2026.11.21 · 개인 카드 결제'}</span>
+        <span style="font-size:12px;font-weight:700;color:${S.photo&&S.photo.status==='fail'?'var(--no)':(S.photo&&S.photo.status==='reading'?'var(--chk)':'var(--ok)')}">${S.photo&&S.photo.status==='reading'?'AI가 읽는 중…':(S.photo&&S.photo.status==='fail'?'인식 실패':'글자 인식 완료')}</span>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div class="row"><span class="lbl sp">3. 영수증 보고서 확인</span><span style="font-size:12px;color:var(--muted)">틀린 품목·금액은 눌러서 고치기</span></div>
+    <div class="card" style="padding:6px 14px;gap:0">
+      ${left.map(i=>`<div class="row item" style="min-height:54px;border-bottom:1px solid var(--line)">
+        <input aria-label="품목" class="sp" value="${esc(i.name)}" oninput="setItem(${i.id},'name',this.value)">
+        <input aria-label="금액" style="width:86px;text-align:right;font-weight:700" inputmode="numeric" value="${won(i.price)}" onchange="setItem(${i.id},'price',this.value)">
+        <button class="del" aria-label="개인 지출이라 삭제" onclick="S.removed.push(${i.id});render()">${ICON.trash}</button></div>`).join('')}
+      ${S.removed.length?`<div class="row" style="padding:10px 0 4px"><span class="sp" style="font-size:12.5px;color:var(--muted)">개인 지출 ${S.removed.length}개 삭제됨</span><button onclick="S.removed=[];render()" style="height:34px;border:0;background:none;color:var(--blue);font-size:13px;font-weight:700;cursor:pointer">되돌리기</button></div>`:''}
+      <div class="row" style="padding:12px 0 10px"><span class="sp" style="font-size:14px;font-weight:700">셰어하우스 지출 합계</span><span style="font-size:20px;font-weight:800;color:var(--blue)">${won(total)}원</span></div>
+    </div>
+  </div>
+  <button class="btn" onclick="toast('관리자에게 보냈어요')">관리자에게 보내기</button>
+</div>`;
+};
+function setItem(id,key,val){ const it=S.items.find(i=>i.id===id); if(!it) return;
+  if(key==='price'){ it.price=Number(String(val).replace(/\D/g,''))||0; render(); } else it.name=val; }
+function shrink(file){ // resize big phone photos to max 1600px JPEG before sending
+  return new Promise((ok,bad)=>{ const img=new Image(); img.onload=()=>{ const k=Math.min(1,1600/Math.max(img.width,img.height));
+    const c=document.createElement('canvas'); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height); ok(c.toDataURL('image/jpeg',0.85)); }; img.onerror=bad; img.src=URL.createObjectURL(file); });
+}
+async function pickPhoto(file){
+  if(!file) return;
+  try{
+    const url=await shrink(file);
+    S.photo={url,store:'영수증 읽는 중…',date:'',status:'reading'}; render();
+    const r=await fetch('/api/receipt',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({image:url.split(',')[1],mediaType:'image/jpeg'})});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.error||'error');
+    S.items=(d.items||[]).map((it,i)=>({id:i+1,name:it.name||'',price:Number(it.price)||0}));
+    S.removed=[];
+    S.photo={url,store:d.store||'가게 이름 없음',date:d.date||'',status:'done'};
+    render(); toast('영수증을 읽었어요');
+  }catch(e){
+    if(S.photo) S.photo.status='fail', S.photo.store='읽지 못했어요 · 다시 찍어 주세요';
+    render(); toast('영수증을 읽지 못했어요');
+  }
+}
+
+V.match = () => {
+  const card = t => {
+    const done=!!S.done[t.id], cls={ok:'b-ok',check:'b-chk',none:'b-no'}[t.kind], st={ok:'일치',check:'확인 필요',none:'영수증 없음'}[t.kind];
+    const label = t.kind==='ok' ? (done?'승인됨 · 장부에 기록했어요':'승인하고 장부에 기록')
+               : (done?`${t.who}에게 요청을 보냈어요`:(t.kind==='check'?'확인 요청 알림 보내기':'영수증 요청 알림 보내기'));
+    return `<div class="card" style="padding:12px 14px;gap:8px">
+      <div class="row"><div class="av" style="width:30px;height:30px;font-size:13px">${t.who[0]}</div><span style="font-size:16px;font-weight:800">${t.who}</span><span class="sp" style="font-size:12.5px;color:var(--muted)">${t.date}</span><span class="badge ${cls}">${st}</span></div>
+      <div class="row"><span class="sp" style="font-size:15px;font-weight:700">${t.title}</span><span style="font-size:15px;font-weight:800">${t.amount}</span></div>
+      <span style="font-size:12.5px;color:#4A4945">${t.note}</span>
+      <button class="btn sm ${done?'gray':(t.kind==='ok'?'':'line')}" onclick="S.done['${t.id}']=true;render()">${label}</button></div>`;
+  };
+  const ok=TX.filter(t=>t.kind==='ok'), alert=TX.filter(t=>t.kind!=='ok');
+  return head('관리자 확인 · 11월', true) + `
+<div class="body">
+  <div class="card" style="flex-direction:row;align-items:center;padding:12px 14px">
+    <div style="width:40px;height:40px;border-radius:10px;background:var(--tint);display:flex;align-items:center;justify-content:center">${ICON.file}</div>
+    <div class="sp"><div style="font-size:14px;font-weight:700">카카오뱅크_거래내역.xlsx</div><div style="font-size:12px;color:var(--muted)">업로드 완료 · 거래 5건</div></div>
+    <label class="btn sm line" style="border-color:var(--edge);color:#4A4945;min-height:40px;font-size:13px">파일 올리기<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="toast('거래 내역을 올렸어요')"></label>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+    <div style="background:var(--ok-bg);border-radius:14px;padding:12px;color:var(--ok)"><div style="font-size:22px;font-weight:800">3</div><div style="font-size:12.5px;font-weight:700">일치</div></div>
+    <div style="background:var(--chk-bg);border-radius:14px;padding:12px;color:var(--chk)"><div style="font-size:22px;font-weight:800">1</div><div style="font-size:12.5px;font-weight:700">확인 필요</div></div>
+    <div style="background:var(--no-bg);border-radius:14px;padding:12px;color:var(--no)"><div style="font-size:22px;font-weight:800">1</div><div style="font-size:12.5px;font-weight:700">영수증 없음</div></div>
+  </div>
+  <div style="margin-top:6px"><div style="font-size:16px;font-weight:800;color:var(--ok)">승인하기</div><div style="font-size:12.5px;color:var(--muted)">영수증과 통장 내역이 일치하는 거래 · ${ok.length}건</div></div>
+  ${ok.map(card).join('')}
+  <button class="btn sm line" onclick="${ok.map(t=>`S.done['${t.id}']=true;`).join('')}render()">일치하는 거래 모두 승인</button>
+  <div style="height:1px;background:#E0DCD2;margin:6px 0"></div>
+  <div><div style="font-size:16px;font-weight:800;color:var(--no)">요청 알림 보내기</div><div style="font-size:12.5px;color:var(--muted)">금액이 다르거나 영수증이 없는 거래 · ${alert.length}건</div></div>
+  ${alert.map(card).join('')}
+</div>`;
+};
+
+V.ledger = () => {
+  const inc = LEDGER.filter(r=>r.a>0).reduce((s,r)=>s+r.a,0);
+  const out = LEDGER.filter(r=>r.a<0).reduce((s,r)=>s-r.a,0);
+  const total = CARRY + inc - out;
+  const autos=[['12.01','월세 (집주인)',600000],['12.05','인터넷 요금',11000],['12.10','가스비',12400],['12.18','전기세',18600],['12.25','수도세',6200]];
+  const after = total - autos.reduce((s,a)=>s+a[2],0);
+  const rows = LEDGER.filter(r=>S.filter==='전체'||r.c===S.filter).sort((x,y)=>y.d.localeCompare(x.d));
+  return head('장부 · 11월', true) + `
+<div class="body">
+  <div style="background:var(--blue);border-radius:18px;padding:16px;color:#fff;display:flex;flex-direction:column;gap:10px">
+    <span style="font-size:13px">11월 전체 합계 (공동 통장 잔액)</span>
+    <span style="font-size:28px;font-weight:800">${won(total)}원</span>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+      ${[['전월 이월금',won(CARRY)],['수입 합계','+'+won(inc)],['지출 합계','-'+won(out)]].map(x=>`<div style="background:rgba(255,255,255,.14);border-radius:12px;padding:10px 8px"><div style="font-size:11.5px">${x[0]}</div><div style="font-size:14.5px;font-weight:800">${x[1]}</div></div>`).join('')}
+    </div>
+  </div>
+  <a class="btn line" href="${SHEET_URL}" target="_blank" rel="noopener">${ICON.sheet}Google Sheets 장부로 이동</a>
+  <div class="chips">${['전체','월세','서빙비','생활용품','공과금'].map(f=>`<button class="chip ${S.filter===f?'on':''}" style="${S.filter===f?'background:var(--ink);border-color:var(--ink)':''}" onclick="S.filter='${f}';render()">${f}</button>`).join('')}</div>
+  <div class="card" style="padding:4px 14px;gap:0">
+    ${rows.map(r=>`<div class="row" style="padding:12px 0;border-bottom:1px solid var(--line)">
+      <div style="width:40px;text-align:center"><div style="font-size:15px;font-weight:800">${r.d}</div><div style="font-size:11px;color:var(--muted)">11월</div></div>
+      <div class="sp"><div style="font-size:14.5px;font-weight:700">${r.t}</div><div style="font-size:12px;color:var(--muted)">${r.c} · ${r.w}</div></div>
+      <span style="font-size:15px;font-weight:800;color:${r.a>0?'var(--ok)':'var(--ink)'}">${r.a>0?'+':'-'}${won(Math.abs(r.a))}</span></div>`).join('')}
+  </div>
+</div>`;
+};
+
+V.report = () => {
+  const bar = (c,max) => { const p=c.last?Math.round((c.now-c.last)/c.last*100):0; const col=p>0?'var(--no)':(p<0?'var(--ok)':'var(--muted)');
+    return `<div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="font-size:13px"><b class="sp">${c.name}</b><span style="font-weight:700;color:${col}">${won(c.now)}원 (${p>0?'+':''}${p}%)</span></div>
+    <div class="bar"><div style="width:${Math.round(c.now/max*100)}%;background:var(--blue)"></div></div><div class="bar thin"><div style="width:${Math.round(c.last/max*100)}%;background:#C6D0F0"></div></div></div>`; };
+  const cats=[{name:'서빙비',now:53388,last:87000},{name:'생활용품',now:96100,last:88000}];
+  const utils=[{name:'가스비',now:12400,last:8100},{name:'전기세',now:18600,last:13900},{name:'인터넷 요금',now:11000,last:11000},{name:'수도세',now:6200,last:3500}];
+  return `<div class="head"><h1>11월 월간 보고서</h1></div>
+<div class="body">
+  <div class="card" style="gap:12px">
+    <div class="row"><b class="sp" style="font-size:14px">분류별 지출</b><span style="font-size:12px;color:var(--muted)">총 197,688원 · 지난 달 211,500원</span></div>
+    <div class="row" style="font-size:11.5px;color:#4A4945;gap:14px"><span class="row" style="gap:5px"><span style="width:10px;height:10px;border-radius:3px;background:var(--blue)"></span>11월</span><span class="row" style="gap:5px"><span style="width:10px;height:10px;border-radius:3px;background:#C6D0F0"></span>10월</span></div>
+    ${cats.map(c=>bar(c,110000)).join('')}
+    <div style="background:#F7F6F2;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px">
+      <div class="row"><b class="sp" style="font-size:14px">공과금</b><span style="font-size:13px;font-weight:700;color:var(--no)">48,200원 (+32%)</span></div>
+      ${utils.map(c=>bar(c,20000)).join('')}
+    </div>
+  </div>
+  <div style="background:var(--chk-bg);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">
+    <span style="font-size:14px;font-weight:800;color:var(--chk)">가스비가 지난 달보다 53% 늘었어요</span>
+    <span style="font-size:13px;color:#4A3A12;line-height:1.6">· 요리 후 가스 밸브 바로 잠그기<br>· 외출할 때 보일러 외출 모드로 바꾸기</span>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+    <div class="card" style="gap:4px"><span style="font-size:12px;color:var(--muted)">다음 달 예상 지출</span><b style="font-size:19px">약 200,000원</b><span style="font-size:11.5px;color:var(--muted)">최근 3개월 평균</span></div>
+    <div class="card" style="gap:4px"><span style="font-size:12px;color:var(--muted)">예산 사용</span><b style="font-size:19px">72%</b><div class="bar" style="height:7px"><div style="width:72%;background:var(--blue)"></div></div></div>
+  </div>
+  <div class="card" style="border:1.5px solid var(--blue);gap:6px">
+    <span style="font-size:14px;font-weight:800;color:var(--blue)">월세 조정 제안</span>
+    <span style="font-size:26px;font-weight:800">−20,000원 <span style="font-size:14px;font-weight:500;color:var(--muted)">/ 1인</span></span>
+    <span style="font-size:12.5px;color:var(--muted)">회의에서 결정</span>
+  </div>
+  <button class="btn ${S.shared?'gray':''}" onclick="shareSummary()">${S.shared?'요약을 복사했어요 · 단톡방에 붙여넣기':'단톡방에 요약 공유하기'}</button>
+</div>`;
+};
+function shareSummary(){
+  const text='[11월 셰어하우스 가계부]\n지출 197,688원 (서빙비 53,388 · 생활용품 96,100 · 공과금 48,200)\n가스비가 지난 달보다 53% 늘었어요. 요리 후 가스 밸브 잠그기!\n장부: '+SHEET_URL;
+  if(navigator.clipboard) navigator.clipboard.writeText(text).catch(()=>{});
+  S.shared=true; render(); toast('요약을 복사했어요');
+}
+
+V.handover = () => {
+  const cands = S.people.filter(p=>p.role!=='관리자');
+  if(!cands.find(p=>p.id===S.pick)) S.pick = cands[0]?.id ?? null;
+  const name = (cands.find(p=>p.id===S.pick)||{}).name;
+  return `<div class="head"><button class="back" onclick="go('members')">${ICON.back}인원 정보</button><h1>관리자 인수인계</h1></div>
+<div class="body">
+  ${S.handed ? `
+  <div class="card" style="align-items:center;text-align:center;padding:28px 20px;gap:12px">
+    <div style="width:60px;height:60px;border-radius:50%;background:var(--ok-bg);display:flex;align-items:center;justify-content:center">${ICON.check}</div>
+    <b style="font-size:18px">${esc(name)}님이 새 관리자가 되었어요</b>
+    <span style="font-size:13px;color:#4A4945;line-height:1.6">안예은님은 이제 일반 인원 계정이에요. 장부와 기록은 그대로 남아 있어요.</span>
+    <button class="btn sm line" style="border-color:var(--edge);color:#4A4945" onclick="S.handed=false;render()">처음으로</button>
+  </div>` : `
+  <span class="lbl">새 관리자 선택</span>
+  ${cands.length? cands.map(p=>`<button onclick="S.pick=${p.id};render()" class="row" style="width:100%;min-height:64px;padding:10px 14px;border:2px solid ${S.pick===p.id?'var(--blue)':'transparent'};border-radius:16px;background:#fff;cursor:pointer;text-align:left">
+    <div class="av" style="width:40px;height:40px;font-size:16px">${esc(p.name[0])}</div><b class="sp" style="font-size:15px">${esc(p.name)}</b>
+    <span style="width:20px;height:20px;border-radius:50%;border:${S.pick===p.id?'6px solid var(--blue)':'2px solid #C9C4B8'}"></span></button>`).join('')
+    : `<div class="card"><span style="font-size:13px;color:var(--muted)">권한을 넘길 인원이 없어요. 먼저 인원을 추가해 주세요.</span></div>`}
+  <button class="btn" ${name?'':'disabled style="opacity:.5"'} onclick="S.handed=true;render()">${name?esc(name)+'님에게 관리자 권한 넘기기':'관리자 권한 넘기기'}</button>`}
+</div>`;
+};
+
+V.guide = () => {
+  const steps=[['매달 초','거래 내역 올리기','카카오뱅크에서 지난 달 거래 내역 파일을 내려받아 관리자 확인 화면에 올려요.'],
+    ['파일을 올린 뒤','일치하는 거래 승인하기','초록색 거래를 확인하고 승인해요. 한 번에 모두 승인할 수도 있어요.'],
+    ['문제가 있을 때','요청 알림 보내기','금액이 다르거나 영수증이 없는 거래는 해당 인원에게 알림을 보내고, 답이 오면 다시 확인해요.'],
+    ['승인 후','장부 확인하기','장부에서 이월금, 수입, 지출, 전체 합계를 확인하고 Google Sheets 장부로 이동해 기록을 봐요.'],
+    ['매달 말','월간 보고서 공유하기','보고서를 확인하고 단톡방에 요약을 공유해요. 월세 조정은 회의에서 함께 정해요.'],
+    ['인원이 바뀔 때','인원 추가·삭제하기','새 인원은 이름과 전화번호로 추가하고, 나간 인원은 삭제해요.'],
+    ['관리자가 바뀔 때','권한 넘기기','인수인계 화면에서 새 관리자를 골라 관리자 권한을 넘겨요.']];
+  return `<div class="head"><button class="back" onclick="go('match')">${ICON.back}돌아가기</button><h1>관리자 가이드</h1><p style="margin:0;font-size:13px;color:var(--muted)">처음 관리자가 되었다면 이 순서대로 해 보세요.</p></div>
+<div class="body">${steps.map((s,i)=>`<div class="card" style="flex-direction:row;align-items:flex-start;gap:12px">
+  <span style="width:30px;height:30px;flex-shrink:0;border-radius:50%;background:var(--blue);color:#fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center">${i+1}</span>
+  <div style="display:flex;flex-direction:column;gap:3px"><span style="font-size:12px;font-weight:700;color:var(--blue)">${s[0]}</span><b style="font-size:15px">${s[1]}</b><span style="font-size:13px;color:#4A4945;line-height:1.55">${s[2]}</span></div></div>`).join('')}</div>`;
+};
+
+/* ---------- render ---------- */
+const TABS=[['receipt','영수증'],['match','확인'],['ledger','장부'],['report','보고서'],['members','인원']];
+function render(){
+  const focus = document.activeElement && document.activeElement.id;
+  document.getElementById('screen').innerHTML = V[S.screen]();
+  const nav=document.getElementById('nav');
+  nav.style.display = S.screen==='login' ? 'none' : 'grid';
+  nav.innerHTML = TABS.map(([k,l])=>`<button class="${S.screen===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+  if(focus){ const el=document.getElementById(focus); if(el){ el.focus(); const v=el.value; el.value=''; el.value=v; } }
+  const drop=document.getElementById('drop');
+  if(drop){
+    drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+    drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+    drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');pickPhoto(e.dataTransfer.files[0]);});
+  }
+}
+render();
+</script>
+</body>
+</html>
