@@ -61,6 +61,16 @@ table{border-collapse:collapse;width:100%}
 </div>
 
 <script>
+/* ===== Firebase: paste your firebaseConfig values here ===== */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAt2M3tFh0C_3AIh8DV2yGMrhM6k_ajvn4",
+  authDomain: "sharehouse-app-5e165.firebaseapp.com",
+  projectId: "sharehouse-app-5e165",
+  storageBucket: "sharehouse-app-5e165.firebasestorage.app",
+  messagingSenderId: "180488147762",
+  appId: "1:180488147762:web:8fe1c02bcf2537784a7d2b"
+};
+/* ============================================================ */
 const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1CDSml7QNhsq-6HYW0n8HA-WLkH7L-MEiM0Pd34DZwdU/edit';
 const won = n => n.toLocaleString('ko-KR');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -79,7 +89,7 @@ const ICON = {
 /* ---------- state ---------- */
 const S = {
   screen:'login', role:'admin',
-  people:[{id:1,name:'안예은',phone:'010-****-1234',role:'관리자'},{id:2,name:'조강은',phone:'010-****-5678',role:'인원'}], nextId:3,
+  people:[{id:'1',name:'안예은',phone:'010-****-1234',role:'관리자'},{id:'2',name:'조강은',phone:'010-****-5678',role:'인원'}], nextId:3,
   form:{open:false,name:'',phone:''},
   cat:'생활용품', photo:null,
   items:[{id:1,name:'쌀 10kg',price:32900},{id:2,name:'주방 세제',price:6500},{id:3,name:'두루마리 휴지 30롤',price:15900},{id:4,name:'샴푸 (개인)',price:8900},{id:5,name:'키친타월',price:5400}],
@@ -87,7 +97,8 @@ const S = {
   done:{},
   filter:'전체',
   shared:false,
-  pick:2, handed:false
+  pick:'2', handed:false,
+  receipts:[], synced:false
 };
 const TX = [
   {id:'a',date:'11.21',who:'조강은',title:'이마트 장보기 (환급)',amount:'-60,700',kind:'ok',note:'개인 카드 결제 · 셰어하우스 지출 60,700원 = 환급 금액'},
@@ -113,10 +124,6 @@ const LEDGER = [
   {d:'03',t:'11월 월세 입금',c:'월세',w:'안예은',a:350000},
   {d:'01',t:'월세 (집주인)',c:'월세',w:'자동이체',a:-600000}
 ];
-const SERVING = [
-  {name:'조강은',items:[['배추, 칼국수, 버섯 + 양파(장막비)','11.13',13038],['치킨 다릿살','11.22',10000]]},
-  {name:'안예은',items:[['고기','11.05',10000],['고기, 야쿠르트','11.14',10000],['고기, 야쿠르트','11.19',10350]]}
-];
 const CARRY = 826600;
 
 /* ---------- helpers ---------- */
@@ -125,8 +132,11 @@ function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg
 function head(title, admin){
   const who = admin ? `<div class="who">관리자 · 안예은 <button class="pill" onclick="go('guide')">${ICON.help}관리자 가이드</button></div>`
                     : `<div class="who">인원 · 조강은</div>`;
-  return `<div class="head">${who}<h1>${title}</h1></div>`;
+  return `<div class="head">${who}<h1>${title}</h1>${syncBadge()}</div>`;
 }
+function syncBadge(){ return S.synced ? `<span style="align-self:flex-start;font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--ok-bg);color:var(--ok)">● 실시간 동기화 중</span>` : ''; }
+function me(){ return S.role==='admin' ? '안예은' : '조강은'; }
+function today(){ const d=new Date(); return (d.getMonth()+1)+'.'+String(d.getDate()).padStart(2,'0'); }
 function mask(p){ const d=(p||'').replace(/\D/g,''); return d.length<8 ? (p||'연락처 없음') : d.slice(0,3)+'-****-'+d.slice(-4); }
 
 /* ---------- screens ---------- */
@@ -178,7 +188,7 @@ V.members = () => {
       <div class="sp" style="display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:700">${esc(p.name)}</span><span style="font-size:12.5px;color:var(--muted)">${esc(p.phone)}</span></div>
       <span class="badge" style="${p.role==='관리자'?'background:var(--blue);color:#fff':'background:#EEEBE4;color:#4A4945'}">${p.role}</span>
     </div>
-    ${p.role!=='관리자'?`<div style="display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:10px"><button onclick="removePerson(${p.id})" style="height:36px;padding:0 12px;border:1.5px solid #E5C9C5;border-radius:10px;background:#fff;color:var(--no);font-size:13px;font-weight:700;cursor:pointer">나간 인원 삭제</button></div>`:''}
+    ${p.role!=='관리자'?`<div style="display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:10px"><button onclick="removePerson('${p.id}')" style="height:36px;padding:0 12px;border:1.5px solid #E5C9C5;border-radius:10px;background:#fff;color:var(--no);font-size:13px;font-weight:700;cursor:pointer">나간 인원 삭제</button></div>`:''}
   </div>`).join('')}
   <div class="card"><span style="font-size:14px;font-weight:700">저장하는 정보</span><p style="margin:0;font-size:13px;color:#4A4945;line-height:1.6">이름, 알림 받을 연락처, 역할만 저장해요. 비밀번호는 암호화되어 관리자도 볼 수 없어요.</p></div>
   <button class="btn line" onclick="go('handover')">관리자 인수인계하기</button>
@@ -186,10 +196,16 @@ V.members = () => {
 };
 function addPerson(){
   const f=S.form; if(!f.name.trim()){ toast('이름을 입력해 주세요'); return; }
-  S.people.push({id:S.nextId++,name:f.name.trim(),phone:mask(f.phone),role:'인원'});
+  const person={name:f.name.trim(),phone:mask(f.phone),role:'인원'};
+  if(DB) FS.addDoc(FS.collection(DB,'people'),{...person,createdAt:FS.serverTimestamp()});
+  else S.people.push({id:String(S.nextId++),...person});
   S.form={open:false,name:'',phone:''}; render(); toast('인원을 추가했어요');
 }
-function removePerson(id){ S.people=S.people.filter(p=>p.id!==id); if(S.pick===id) S.pick=null; render(); toast('나간 인원을 삭제했어요'); }
+function removePerson(id){
+  if(DB) FS.deleteDoc(FS.doc(DB,'people',id));
+  else S.people=S.people.filter(p=>p.id!==id);
+  if(S.pick===id) S.pick=null; render(); toast('나간 인원을 삭제했어요');
+}
 
 V.receipt = () => {
   const left = S.items.filter(i=>!S.removed.includes(i.id));
@@ -226,9 +242,29 @@ V.receipt = () => {
       <div class="row" style="padding:12px 0 10px"><span class="sp" style="font-size:14px;font-weight:700">셰어하우스 지출 합계</span><span style="font-size:20px;font-weight:800;color:var(--blue)">${won(total)}원</span></div>
     </div>
   </div>
-  <button class="btn" onclick="toast('관리자에게 보냈어요')">관리자에게 보내기</button>
+  <button class="btn" onclick="submitReceipt()">관리자에게 보내기</button>
 </div>`;
 };
+function submitReceipt(){
+  const left=S.items.filter(i=>!S.removed.includes(i.id));
+  const total=left.reduce((s,i)=>s+(Number(i.price)||0),0);
+  if(!left.length){ toast('보낼 품목이 없어요'); return; }
+  const r={who:me(),cat:S.cat,store:S.photo?S.photo.store:'이마트 수지점',date:S.photo&&S.photo.date?S.photo.date:today(),
+           items:left.map(i=>({name:i.name,price:Number(i.price)||0})),total,status:'pending'};
+  if(DB) FS.addDoc(FS.collection(DB,'receipts'),{...r,createdAt:FS.serverTimestamp()});
+  else S.receipts.unshift({id:'r'+Date.now(),...r});
+  toast('관리자에게 보냈어요');
+}
+function approveReceipt(id){
+  if(DB) FS.updateDoc(FS.doc(DB,'receipts',id),{status:'approved'});
+  else { const r=S.receipts.find(x=>x.id===id); if(r) r.status='approved'; render(); }
+  toast('승인하고 장부에 기록했어요');
+}
+function markDone(...ids){
+  const patch={}; ids.forEach(id=>patch[id]=true);
+  if(DB) FS.setDoc(FS.doc(DB,'state','approvals'),patch,{merge:true});
+  else { Object.assign(S.done,patch); render(); }
+}
 function setItem(id,key,val){ const it=S.items.find(i=>i.id===id); if(!it) return;
   if(key==='price'){ it.price=Number(String(val).replace(/\D/g,''))||0; render(); } else it.name=val; }
 function shrink(file){ // resize big phone photos to max 1600px JPEG before sending
@@ -263,9 +299,17 @@ V.match = () => {
       <div class="row"><div class="av" style="width:30px;height:30px;font-size:13px">${t.who[0]}</div><span style="font-size:16px;font-weight:800">${t.who}</span><span class="sp" style="font-size:12.5px;color:var(--muted)">${t.date}</span><span class="badge ${cls}">${st}</span></div>
       <div class="row"><span class="sp" style="font-size:15px;font-weight:700">${t.title}</span><span style="font-size:15px;font-weight:800">${t.amount}</span></div>
       <span style="font-size:12.5px;color:#4A4945">${t.note}</span>
-      <button class="btn sm ${done?'gray':(t.kind==='ok'?'':'line')}" onclick="S.done['${t.id}']=true;render()">${label}</button></div>`;
+      <button class="btn sm ${done?'gray':(t.kind==='ok'?'':'line')}" onclick="markDone('${t.id}')">${label}</button></div>`;
   };
   const ok=TX.filter(t=>t.kind==='ok'), alert=TX.filter(t=>t.kind!=='ok');
+  const pending=S.receipts.filter(r=>r.status==='pending');
+  const newSection = pending.length ? `
+  <div style="margin-top:6px"><div style="font-size:16px;font-weight:800;color:var(--blue)">새로 올라온 영수증</div><div style="font-size:12.5px;color:var(--muted)">인원이 보낸 영수증 · ${pending.length}건</div></div>
+  ${pending.map(r=>`<div class="card" style="padding:12px 14px;gap:8px;border:1.5px solid var(--blue)">
+    <div class="row"><div class="av" style="width:30px;height:30px;font-size:13px">${esc(r.who[0])}</div><span style="font-size:16px;font-weight:800">${esc(r.who)}</span><span class="sp" style="font-size:12.5px;color:var(--muted)">${esc(r.date)}</span><span class="badge" style="background:var(--tint);color:var(--blue-d)">${esc(r.cat)}</span></div>
+    <div class="row"><span class="sp" style="font-size:15px;font-weight:700">${esc(r.store)}</span><span style="font-size:15px;font-weight:800">-${won(r.total)}</span></div>
+    <span style="font-size:12.5px;color:#4A4945">${r.items.map(i=>esc(i.name)).join(', ')}</span>
+    <button class="btn sm" onclick="approveReceipt('${r.id}')">승인하고 장부에 기록</button></div>`).join('')}` : '';
   return head('관리자 확인 · 11월', true) + `
 <div class="body">
   <div class="card" style="flex-direction:row;align-items:center;padding:12px 14px">
@@ -278,9 +322,10 @@ V.match = () => {
     <div style="background:var(--chk-bg);border-radius:14px;padding:12px;color:var(--chk)"><div style="font-size:22px;font-weight:800">1</div><div style="font-size:12.5px;font-weight:700">확인 필요</div></div>
     <div style="background:var(--no-bg);border-radius:14px;padding:12px;color:var(--no)"><div style="font-size:22px;font-weight:800">1</div><div style="font-size:12.5px;font-weight:700">영수증 없음</div></div>
   </div>
+  ${newSection}
   <div style="margin-top:6px"><div style="font-size:16px;font-weight:800;color:var(--ok)">승인하기</div><div style="font-size:12.5px;color:var(--muted)">영수증과 통장 내역이 일치하는 거래 · ${ok.length}건</div></div>
   ${ok.map(card).join('')}
-  <button class="btn sm line" onclick="${ok.map(t=>`S.done['${t.id}']=true;`).join('')}render()">일치하는 거래 모두 승인</button>
+  <button class="btn sm line" onclick="markDone(${ok.map(t=>`'${t.id}'`).join(',')})">일치하는 거래 모두 승인</button>
   <div style="height:1px;background:#E0DCD2;margin:6px 0"></div>
   <div><div style="font-size:16px;font-weight:800;color:var(--no)">요청 알림 보내기</div><div style="font-size:12.5px;color:var(--muted)">금액이 다르거나 영수증이 없는 거래 · ${alert.length}건</div></div>
   ${alert.map(card).join('')}
@@ -288,12 +333,12 @@ V.match = () => {
 };
 
 V.ledger = () => {
-  const inc = LEDGER.filter(r=>r.a>0).reduce((s,r)=>s+r.a,0);
-  const out = LEDGER.filter(r=>r.a<0).reduce((s,r)=>s-r.a,0);
+  const extra = S.receipts.filter(r=>r.status==='approved').map(r=>({d:String(r.date).split('.').pop().padStart(2,'0'),t:r.store,c:r.cat,w:r.who,a:-r.total}));
+  const LEDGER_ALL = [...extra, ...LEDGER];
+  const inc = LEDGER_ALL.filter(r=>r.a>0).reduce((s,r)=>s+r.a,0);
+  const out = LEDGER_ALL.filter(r=>r.a<0).reduce((s,r)=>s-r.a,0);
   const total = CARRY + inc - out;
-  const autos=[['12.01','월세 (집주인)',600000],['12.05','인터넷 요금',11000],['12.10','가스비',12400],['12.18','전기세',18600],['12.25','수도세',6200]];
-  const after = total - autos.reduce((s,a)=>s+a[2],0);
-  const rows = LEDGER.filter(r=>S.filter==='전체'||r.c===S.filter).sort((x,y)=>y.d.localeCompare(x.d));
+  const rows = LEDGER_ALL.filter(r=>S.filter==='전체'||r.c===S.filter).sort((x,y)=>y.d.localeCompare(x.d));
   return head('장부 · 11월', true) + `
 <div class="body">
   <div style="background:var(--blue);border-radius:18px;padding:16px;color:#fff;display:flex;flex-direction:column;gap:10px">
@@ -362,18 +407,26 @@ V.handover = () => {
   ${S.handed ? `
   <div class="card" style="align-items:center;text-align:center;padding:28px 20px;gap:12px">
     <div style="width:60px;height:60px;border-radius:50%;background:var(--ok-bg);display:flex;align-items:center;justify-content:center">${ICON.check}</div>
-    <b style="font-size:18px">${esc(name)}님이 새 관리자가 되었어요</b>
+    <b style="font-size:18px">${esc(S.handedName||name)}님이 새 관리자가 되었어요</b>
     <span style="font-size:13px;color:#4A4945;line-height:1.6">안예은님은 이제 일반 인원 계정이에요. 장부와 기록은 그대로 남아 있어요.</span>
     <button class="btn sm line" style="border-color:var(--edge);color:#4A4945" onclick="S.handed=false;render()">처음으로</button>
   </div>` : `
   <span class="lbl">새 관리자 선택</span>
-  ${cands.length? cands.map(p=>`<button onclick="S.pick=${p.id};render()" class="row" style="width:100%;min-height:64px;padding:10px 14px;border:2px solid ${S.pick===p.id?'var(--blue)':'transparent'};border-radius:16px;background:#fff;cursor:pointer;text-align:left">
+  ${cands.length? cands.map(p=>`<button onclick="S.pick='${p.id}';render()" class="row" style="width:100%;min-height:64px;padding:10px 14px;border:2px solid ${S.pick===p.id?'var(--blue)':'transparent'};border-radius:16px;background:#fff;cursor:pointer;text-align:left">
     <div class="av" style="width:40px;height:40px;font-size:16px">${esc(p.name[0])}</div><b class="sp" style="font-size:15px">${esc(p.name)}</b>
     <span style="width:20px;height:20px;border-radius:50%;border:${S.pick===p.id?'6px solid var(--blue)':'2px solid #C9C4B8'}"></span></button>`).join('')
     : `<div class="card"><span style="font-size:13px;color:var(--muted)">권한을 넘길 인원이 없어요. 먼저 인원을 추가해 주세요.</span></div>`}
-  <button class="btn" ${name?'':'disabled style="opacity:.5"'} onclick="S.handed=true;render()">${name?esc(name)+'님에게 관리자 권한 넘기기':'관리자 권한 넘기기'}</button>`}
+  <button class="btn" ${name?'':'disabled style="opacity:.5"'} onclick="doHandover()">${name?esc(name)+'님에게 관리자 권한 넘기기':'관리자 권한 넘기기'}</button>`}
 </div>`;
 };
+
+function doHandover(){
+  const oldAdmin=S.people.find(p=>p.role==='관리자'), next=S.people.find(p=>p.id===S.pick);
+  if(!next) return;
+  if(DB){ if(oldAdmin) FS.updateDoc(FS.doc(DB,'people',oldAdmin.id),{role:'인원'}); FS.updateDoc(FS.doc(DB,'people',next.id),{role:'관리자'}); }
+  else { if(oldAdmin) oldAdmin.role='인원'; next.role='관리자'; }
+  S.handedName=next.name; S.handed=true; render();
+}
 
 V.guide = () => {
   const steps=[['매달 초','거래 내역 올리기','카카오뱅크에서 지난 달 거래 내역 파일을 내려받아 관리자 확인 화면에 올려요.'],
@@ -405,7 +458,37 @@ function render(){
     drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');pickPhoto(e.dataTransfer.files[0]);});
   }
 }
+/* ---------- Firebase (real-time sync) ---------- */
+let DB=null, FS=null;
+async function initFirebase(){
+  if(!FIREBASE_CONFIG.projectId) return;  // no config yet: works offline on one device
+  try{
+    const base='https://www.gstatic.com/firebasejs/10.12.2/';
+    const {initializeApp}=await import(base+'firebase-app.js');
+    const au=await import(base+'firebase-auth.js');
+    const fs=await import(base+'firebase-firestore.js');
+    const app=initializeApp(FIREBASE_CONFIG);
+    await au.signInAnonymously(au.getAuth(app));
+    DB=fs.getFirestore(app); FS=fs;
+    fs.onSnapshot(fs.collection(DB,'people'), snap=>{
+      if(snap.empty){ // first run: add the two sample people
+        fs.addDoc(fs.collection(DB,'people'),{name:'안예은',phone:'010-****-1234',role:'관리자',createdAt:fs.serverTimestamp()});
+        fs.addDoc(fs.collection(DB,'people'),{name:'조강은',phone:'010-****-5678',role:'인원',createdAt:fs.serverTimestamp()});
+        return;
+      }
+      S.people=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.seconds||9e9)-(b.createdAt?.seconds||9e9));
+      render();
+    });
+    fs.onSnapshot(fs.collection(DB,'receipts'), snap=>{
+      S.receipts=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||9e9)-(a.createdAt?.seconds||9e9));
+      render();
+    });
+    fs.onSnapshot(fs.doc(DB,'state','approvals'), d=>{ S.done=d.exists()?d.data():{}; render(); });
+    S.synced=true; render();
+  }catch(e){ console.error(e); toast('Firebase 연결 실패 · 설정을 확인해 주세요'); }
+}
 render();
+initFirebase();
 </script>
 </body>
 </html>
