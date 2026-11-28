@@ -98,14 +98,15 @@ const S = {
   filter:'전체',
   shared:false,
   pick:'2', handed:false,
-  receipts:[], synced:false
+  receipts:[], synced:false,
+  assign:{}
 };
 const TX = [
   {id:'a',date:'11.21',who:'조강은',title:'이마트 장보기 (환급)',amount:'-60,700',kind:'ok',note:'개인 카드 결제 · 셰어하우스 지출 60,700원 = 환급 금액'},
   {id:'b',date:'11.18',who:'안예은',title:'전기세 (자동이체)',amount:'-18,600',kind:'ok',note:'고지서 금액과 통장 출금이 같아요'},
   {id:'e',date:'11.05',who:'조강은',title:'11월 월세 입금',amount:'+350,000',kind:'ok',note:'정해진 월세 금액과 같아요'},
   {id:'c',date:'11.15',who:'조강은',title:'쿠팡 생활용품',amount:'-23,400',kind:'check',note:'영수증 21,400원 · 통장 23,400원 (2,000원 차이)'},
-  {id:'d',date:'11.12',who:'안예은',title:'다이소',amount:'-12,000',kind:'none',note:'이 거래의 영수증이 아직 없어요'}
+  {id:'d',date:'11.12',who:'',title:'다이소',amount:'-12,000',kind:'none',note:'공동 통장 카드로 결제 · 누가 썼는지 알 수 없어요'}
 ];
 const LEDGER = [
   {d:'22',t:'치킨 다릿살',c:'서빙비',w:'조강은',a:-10000},
@@ -117,7 +118,7 @@ const LEDGER = [
   {d:'21',t:'이마트 장보기',c:'생활용품',w:'조강은',a:-60700},
   {d:'18',t:'전기세',c:'공과금',w:'자동이체',a:-18600},
   {d:'15',t:'쿠팡 생활용품',c:'생활용품',w:'조강은',a:-23400},
-  {d:'12',t:'다이소',c:'생활용품',w:'안예은',a:-12000},
+  {d:'12',t:'다이소',c:'생활용품',w:'확인 중',a:-12000},
   {d:'10',t:'가스비',c:'공과금',w:'자동이체',a:-12400},
   {d:'05',t:'11월 월세 입금',c:'월세',w:'조강은',a:350000},
   {d:'05',t:'인터넷 요금',c:'공과금',w:'자동이체',a:-11000},
@@ -126,12 +127,23 @@ const LEDGER = [
 ];
 const CARRY = 826600;
 
+/* ---------- who can see what ---------- */
+const TABS_ADMIN  = [['receipt','영수증'],['match','확인'],['ledger','장부'],['report','보고서'],['members','인원']];
+const TABS_MEMBER = [['receipt','영수증'],['report','보고서']];
+const ADMIN_ONLY  = ['match','ledger','members','handover','guide'];
+function isAdmin(){ return S.role==='admin'; }
+
 /* ---------- helpers ---------- */
-function go(s){ S.screen = s; render(); document.getElementById('screen').scrollTo(0,0); }
+function go(s){
+  if(!isAdmin() && ADMIN_ONLY.includes(s)) s='receipt';   // 인원 cannot open 관리자 screens
+  S.screen = s; render(); document.getElementById('screen').scrollTo(0,0);
+}
+function logout(){ S.screen='login'; render(); }
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); }
 function head(title, admin){
-  const who = admin ? `<div class="who">관리자 · 안예은 <button class="pill" onclick="go('guide')">${ICON.help}관리자 가이드</button></div>`
-                    : `<div class="who">인원 · 조강은</div>`;
+  const out = `<button class="pill" style="background:#EEEBE4;color:#4A4945" onclick="logout()">로그아웃</button>`;
+  const who = admin ? `<div class="who">관리자 · 안예은 <button class="pill" onclick="go('guide')">${ICON.help}관리자 가이드</button>${out}</div>`
+                    : `<div class="who">인원 · 조강은 ${out}</div>`;
   return `<div class="head">${who}<h1>${title}</h1>${syncBadge()}</div>`;
 }
 function syncBadge(){ return S.synced ? `<span style="align-self:flex-start;font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:var(--ok-bg);color:var(--ok)">● 실시간 동기화 중</span>` : ''; }
@@ -210,7 +222,7 @@ function removePerson(id){
 V.receipt = () => {
   const left = S.items.filter(i=>!S.removed.includes(i.id));
   const total = left.reduce((s,i)=>s+(Number(i.price)||0),0);
-  return head('영수증 올리기', false) + `
+  return head('영수증 올리기', isAdmin()) + `
 <div class="body">
   <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">1. 분류 선택</span>
     <div class="chips">${['서빙비','생활용품'].map(c=>`<button class="chip ${S.cat===c?'on':''}" onclick="S.cat='${c}';render()">${c}</button>`).join('')}</div></div>
@@ -292,6 +304,7 @@ async function pickPhoto(file){
 
 V.match = () => {
   const card = t => {
+    if(t.who==='') return unknownCard(t);
     const done=!!S.done[t.id], cls={ok:'b-ok',check:'b-chk',none:'b-no'}[t.kind], st={ok:'일치',check:'확인 필요',none:'영수증 없음'}[t.kind];
     const label = t.kind==='ok' ? (done?'승인됨 · 장부에 기록했어요':'승인하고 장부에 기록')
                : (done?`${t.who}에게 요청을 보냈어요`:(t.kind==='check'?'확인 요청 알림 보내기':'영수증 요청 알림 보내기'));
@@ -332,6 +345,29 @@ V.match = () => {
 </div>`;
 };
 
+/* 공동 통장에서 바로 결제해서 누가 썼는지 모르는 거래: 관리자가 인원을 고른 뒤 알림 보내기 */
+function unknownCard(t){
+  const sentTo=S.done[t.id+'_to'], chosen=S.assign[t.id];
+  const top=`<div class="row"><div class="av" style="width:30px;height:30px;font-size:13px;background:#EEEBE4;color:#4A4945">${sentTo?esc(sentTo[0]):'?'}</div><span style="font-size:16px;font-weight:800">${sentTo?esc(sentTo):'누가 썼는지 모름'}</span><span class="sp" style="font-size:12.5px;color:var(--muted)">${t.date}</span><span class="badge b-no">영수증 없음</span></div>
+      <div class="row"><span class="sp" style="font-size:15px;font-weight:700">${t.title}</span><span style="font-size:15px;font-weight:800">${t.amount}</span></div>
+      <span style="font-size:12.5px;color:#4A4945">${t.note}</span>`;
+  if(sentTo) return `<div class="card" style="padding:12px 14px;gap:8px">${top}<button class="btn sm gray">${esc(sentTo)}에게 요청을 보냈어요</button></div>`;
+  return `<div class="card" style="padding:12px 14px;gap:8px">${top}
+      <div style="background:#F7F6F2;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px">
+        <span style="font-size:13px;font-weight:700">누가 썼는지 선택</span>
+        <div class="chips">${S.people.map(p=>`<button class="chip ${chosen===p.name?'on':''}" onclick="S.assign['${t.id}']='${esc(p.name)}';render()">${esc(p.name)}</button>`).join('')}</div>
+      </div>
+      <button class="btn sm ${chosen?'':'line'}" onclick="sendTo('${t.id}')">${chosen?esc(chosen)+'에게 영수증 요청 알림 보내기':'인원을 고른 뒤 알림 보내기'}</button></div>`;
+}
+function sendTo(id){
+  const to=S.assign[id];
+  if(!to){ toast('먼저 누가 썼는지 골라 주세요'); return; }
+  const patch={[id]:true,[id+'_to']:to};
+  if(DB) FS.setDoc(FS.doc(DB,'state','approvals'),patch,{merge:true});
+  else { Object.assign(S.done,patch); render(); }
+  toast(to+'에게 알림을 보냈어요');
+}
+
 V.ledger = () => {
   const extra = S.receipts.filter(r=>r.status==='approved').map(r=>({d:String(r.date).split('.').pop().padStart(2,'0'),t:r.store,c:r.cat,w:r.who,a:-r.total}));
   const LEDGER_ALL = [...extra, ...LEDGER];
@@ -353,7 +389,7 @@ V.ledger = () => {
   <div class="card" style="padding:4px 14px;gap:0">
     ${rows.map(r=>`<div class="row" style="padding:12px 0;border-bottom:1px solid var(--line)">
       <div style="width:40px;text-align:center"><div style="font-size:15px;font-weight:800">${r.d}</div><div style="font-size:11px;color:var(--muted)">11월</div></div>
-      <div class="sp"><div style="font-size:14.5px;font-weight:700">${r.t}</div><div style="font-size:12px;color:var(--muted)">${r.c} · ${r.w}</div></div>
+      <div class="sp"><div style="font-size:14.5px;font-weight:700">${esc(r.t)}</div><div style="font-size:12px;color:var(--muted)">${esc(r.c)} · ${esc(r.w)}</div></div>
       <span style="font-size:15px;font-weight:800;color:${r.a>0?'var(--ok)':'var(--ink)'}">${r.a>0?'+':'-'}${won(Math.abs(r.a))}</span></div>`).join('')}
   </div>
 </div>`;
@@ -365,7 +401,7 @@ V.report = () => {
     <div class="bar"><div style="width:${Math.round(c.now/max*100)}%;background:var(--blue)"></div></div><div class="bar thin"><div style="width:${Math.round(c.last/max*100)}%;background:#C6D0F0"></div></div></div>`; };
   const cats=[{name:'서빙비',now:53388,last:87000},{name:'생활용품',now:96100,last:88000}];
   const utils=[{name:'가스비',now:12400,last:8100},{name:'전기세',now:18600,last:13900},{name:'인터넷 요금',now:11000,last:11000},{name:'수도세',now:6200,last:3500}];
-  return `<div class="head"><h1>11월 월간 보고서</h1></div>
+  return head('11월 월간 보고서', isAdmin()) + `
 <div class="body">
   <div class="card" style="gap:12px">
     <div class="row"><b class="sp" style="font-size:14px">분류별 지출</b><span style="font-size:12px;color:var(--muted)">총 197,688원 · 지난 달 211,500원</span></div>
@@ -419,7 +455,6 @@ V.handover = () => {
   <button class="btn" ${name?'':'disabled style="opacity:.5"'} onclick="doHandover()">${name?esc(name)+'님에게 관리자 권한 넘기기':'관리자 권한 넘기기'}</button>`}
 </div>`;
 };
-
 function doHandover(){
   const oldAdmin=S.people.find(p=>p.role==='관리자'), next=S.people.find(p=>p.id===S.pick);
   if(!next) return;
@@ -443,13 +478,15 @@ V.guide = () => {
 };
 
 /* ---------- render ---------- */
-const TABS=[['receipt','영수증'],['match','확인'],['ledger','장부'],['report','보고서'],['members','인원']];
 function render(){
+  if(!isAdmin() && ADMIN_ONLY.includes(S.screen)) S.screen='receipt';
   const focus = document.activeElement && document.activeElement.id;
   document.getElementById('screen').innerHTML = V[S.screen]();
   const nav=document.getElementById('nav');
+  const tabs = isAdmin() ? TABS_ADMIN : TABS_MEMBER;
   nav.style.display = S.screen==='login' ? 'none' : 'grid';
-  nav.innerHTML = TABS.map(([k,l])=>`<button class="${S.screen===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
+  nav.style.gridTemplateColumns = `repeat(${tabs.length},1fr)`;
+  nav.innerHTML = tabs.map(([k,l])=>`<button class="${S.screen===k?'on':''}" onclick="go('${k}')">${l}</button>`).join('');
   if(focus){ const el=document.getElementById(focus); if(el){ el.focus(); const v=el.value; el.value=''; el.value=v; } }
   const drop=document.getElementById('drop');
   if(drop){
@@ -458,6 +495,7 @@ function render(){
     drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');pickPhoto(e.dataTransfer.files[0]);});
   }
 }
+
 /* ---------- Firebase (real-time sync) ---------- */
 let DB=null, FS=null;
 async function initFirebase(){
